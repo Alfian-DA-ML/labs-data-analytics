@@ -10,6 +10,7 @@ __pycache__/
 .ipynb_checkpoints/
 1_Use Case Data Analytics/analysis/analysis_0f8557_revised_v2.ipynb
 1_Use Case Data Analytics/temp/
+1_Use Case Data Analytics/analysis/Dashboard_Assets/
 
 # File sementara / log / backup / OS & editor
 *.tmp
