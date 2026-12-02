@@ -1,0 +1,37 @@
+===KEADAAN DATA===
+1400 baris data mentah (Trips_Raw)- 5 baris duplikat penuh dibuang = 1395 baris (data_trip_cleaned)
+
+Dari 1395 ke trip yang berjalan
+1395 baris
+├── 48 dibatalkan (cancelled)     ← dikeluarkan dari analisis
+│     ├── 45 batal asli (tanpa jam berangkat dan tanpa penumpang)
+│     └──  3 berlabel "batal" tapi datanya berjalan normal (perlu konfirmasi mentor)
+└── 1.347 berjalan                ← dasar analisis
+      ├── 812 completed
+      └── 535 delayed
+Cek: 48 + 1.347 = 1.395.
+
+
+Masalah 1: keterlambatan (dasar 1.335 trip)
+1.347 trip berjalan
+├── 12 tidak punya jam berangkat aktual  ← tidak bisa dihitung terlambat atau tidak
+│     (7 completed + 5 delayed)
+└── 1.335 punya data keberangkatan
+      ├── 529 terlambat (lebih dari 5 menit)  = 39,6%
+      │     ├── 528 berstatus delayed
+      │     └──   1 berstatus completed
+      └── 806 tepat waktu (5 menit atau kurang) = 60,4%
+            ├── 804 berstatus completed
+            └──   2 berstatus delayed
+Cek: 12 + 1.335 = 1.347 dan 529 + 806 = 1.335.
+
+
+Masalah 2: durasi (dasar 1.342 trip)
+1.347 trip berjalan
+├── 5 tidak punya data durasi aktual  ← tidak bisa dihitung
+└── 1.342 punya data durasi
+      ├── 910 lebih lama dari rencana  = 67,8%
+      │     ├── 644 lebih dari 5 menit lebih lama = 48,0% dari 1.342
+      │     └── 266 lebih lama 1 sampai 5 menit
+      └── 432 sama atau lebih cepat dari rencana = 32,2%
+Cek: 5 + 1.342 = 1.347, 910 + 432 = 1.342, dan 644 + 266 = 910.

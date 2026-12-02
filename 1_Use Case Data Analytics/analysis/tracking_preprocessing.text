@@ -1,0 +1,183 @@
+===UPDATE STATUS DATA(FRAME)===
+data                  ----->  data utama (hasil impor Trips_Raw)
+data_preprocessing0   ----->  salinan dari data asli
+data_preprocessing1   ----->  data kerja bersih (duplikat dihapus, 1395 baris x 25 kolom)
+routes, stops, vehicles, drivers  ----->  sheet master dari Data.xlsx
+routes_ref            ----->  Route_ID -> Distance_KM dari Routes
+parse_mixed_dates     ----->  fungsi konversi tanggal format campur
+log_service_date, log_duration, log_route, log_distance, log_passenger,
+log_passenger_blank, log_vehicle_id, log_vehicle_date, log_driver_date
+                      ----->  jejak perubahan per kasus
+change_log            ----->  gabungan jejak perubahan Trips_Raw (243 baris)
+File tersimpan        ----->  data_source/data_preprocessed.csv, data_source/change_log.csv
+
+Kolom tambahan di data_preprocessing1 (19 kolom asli + 6):
+Dep_Missing_Reason, Departure_Delay_Min, Duration_Variance_Min, Status_Check,
+Trip_ID_Collision, Revenue_Mismatch
+
+
+
+===NOTE ANOMALI & TINDAKAN===
+0. Data duplikat
+   - 5 baris duplikat penuh ---> dihapus, sisakan satu:
+     TR000160, TR000073, TR000916, TR000970, TR000826
+   - Trip_ID kembar tapi isi berbeda (tabrakan ID, bukan duplikat): 3 ID, 6 baris
+     TR000272, TR000950, TR001018 (tanggal, rute, kendaraan, sopir, jam beda)
+     ---> TIDAK dihapus, ditandai di Trip_ID_Collision
+   Status: Done
+
+1. Penulisan Service_Status tidak konsisten
+   Contoh: Completed, Delayed, Cancelled, batal, completed, Tertunda
+   Seragamkan saja jadi () ---> utama:
+   - (completed) = Completed, completed
+   - (delayed)   = Delayed, Tertunda
+   - (cancelled) = Cancelled, batal
+   Hasil: completed 812, delayed 535, cancelled 48
+   Catatan: 3 baris 'batal' berperilaku seperti trip berjalan (lihat poin 10)
+   Status: Done
+
+2. Penulisan tanggal tidak konsisten sehingga diubah dan disamakan ke format dt
+   - Pola: YYYY/MM/DD, YYYY-MM-DD, DD-Mon-YYYY, DD/MM/YYYY, MM/DD/YYYY
+   - "tanggal tidak tersedia" (1 baris) ---> NaT
+   - "31/13/2025" tidak valid (1 baris) ---> NaT
+   - "2025-18-04" format YYYY-DD-MM (6 baris) ---> dikoreksi
+   - Tanggal ambigu (mis. 08/02/2025), 190 baris ---> diasumsikan DD/MM
+   Hasil: 198 baris tercatat, missing 2 (NaT), rentang 2025-01-01 s.d. 2025-12-31
+   Status: Done (asumsi DD/MM perlu konfirmasi mentor)
+
+3. Kejanggalan pada kolom "Actual_Departure"
+   Terdapat 57 nilai kosong, detailnya:
+   - 43 'cancelled'  ---> ini wajar (trip batal, durasi aktual juga kosong)
+   - 2 'cancelled'   ---> janggal, durasi terisi (ternyata 0 dan 999, lihat poin 4)
+   - 7 'completed'   ---> trip berjalan, durasi terisi, jam berangkat aktual hilang
+   - 5 'delayed'     ---> trip berjalan, durasi terisi, jam berangkat aktual hilang
+   Penanganan: tidak diisi, ditandai di kolom Dep_Missing_Reason
+   (cancelled_expected 43, running_departure_lost 12, cancelled_with_duration 2)
+   Status: Done
+
+4. Actual_Duration_Min berisi nilai tidak wajar
+   - 0 (3 baris), 999 (2 baris), -15 (2 baris) ---> diubah jadi kosong (7 baris)
+   - Missing naik dari 43 menjadi 50; rentang sesudahnya 5 s.d. 103 menit
+   - Tidak ada trip berjalan yang kehilangan jam berangkat dan durasi sekaligus
+   Status: Done
+
+5. Route_ID dan Distance_KM tidak sesuai tabel Routes
+   - Route_ID "RT999" (8 baris) tidak ada di Routes ---> dipulihkan dari pasangan
+     halte asal-tujuan (tiap pasangan cocok ke tepat satu rute)
+   - Distance_KM 200-374 km (8 baris, jarak terjauh di Routes 27,9 km)
+     ---> dipulihkan dari jarak rute di Routes
+   - Hasil: semua Route_ID terdaftar, jarak 100% cocok dengan Routes
+   Status: Done (pemulihan adalah inferensi)
+
+6. Passenger_Count tidak wajar dan kosong
+   - -3 (6 baris) dan 999 (1 baris) ---> dipulihkan dari Fare_Revenue / Fare_Per_Passenger
+   - 10 baris kosong asli ---> dipulihkan dengan cara yang sama (hasil bagi bulat,
+     tidak melebihi kapasitas kendaraan)
+   - Hasil: missing 0, tidak ada penumpang di atas kapasitas, 45 nilai 0 semuanya cancelled
+   Status: Done (pemulihan adalah inferensi)
+
+7. Vehicle_ID "VH999" (5 baris) tidak ada di Vehicles
+   - TR000168, TR000305, TR000806, TR000938, TR001288
+   - Tidak ada dasar pemulihan ---> dijadikan kosong, baris dipertahankan
+   Status: Done
+
+8. Departure_Delay_Min (kolom baru) dan ambang Late Trip
+   - Jam HH:MM semua valid. Hasil (1338 trip): min -4, maks 35, rata-rata 7,77, median 4
+   - 198 berangkat lebih awal, 102 tepat waktu; 100 trip tepat di 35 dan 115 tepat di -4
+     (batas data, bukan placeholder)
+   - Status 'delayed' cocok dengan delay > 5 menit (528 dari 530); 'completed' hanya
+     1 dari 805 yang delay > 5
+   - Ambang Late Trip = delay > 5 menit
+   Status: Done
+
+9. Duration_Variance_Min (kolom baru) dan Status_Check
+   - Duration_Variance = Actual_Duration_Min - Planned_Duration_Min (planned dari tabel trip)
+   - 3 'cancelled' tapi punya data trip lengkap (TR000123, TR000208, TR000774)
+     ---> kemungkinan salah label, dikeluarkan dari KPI, nilai tidak diubah
+   - 3 status tidak cocok dengan delay (TR000448, TR000706, TR001392) ---> tetap dipakai
+   Status: Done
+
+10. Label 'batal'
+   - 3 baris berlabel 'batal' berjalan normal (delay 7, 15, 15; penumpang dan pendapatan
+     normal), berbeda dari 45 'Cancelled' asli yang semuanya tanpa jam dan penumpang 0
+   - Pemetaan batal -> cancelled kemungkinan kurang tepat, perlu konfirmasi mentor
+   Status: Dicatat
+
+11. Weather, Peak_Period, Operator_Name
+   - Bersih: tidak ada penulisan ganda atau kosong
+   - Weather: Hujan Lebat 361, Hujan Ringan 359, Cerah 342, Berawan 333
+   - Peak_Period: Siang 385, Pagi 341, Malam 337, Sore 332
+   - Operator_Name: A 482, B 471, C 442
+   Status: Done
+
+12. Peak_Period tidak sesuai jam keberangkatan
+   - Tiap label tersebar merata di jam 5 s.d. 21 (mis. 'Pagi' muncul 27 kali di jam 21)
+   - Label tidak bisa dipakai sebagai penanda waktu, nilai TIDAK diubah
+   - Analisis periode memakai dua cara: label dan kelompok jam turunan
+   Status: Dicatat
+
+13. Kolom Fare
+   - Fare_Per_Passenger_IDR seragam 3500 (1395 baris)
+   - Fare_Revenue_IDR = 0 hanya di 45 trip cancelled, tidak ada kosong
+   - 12 baris pendapatan tidak sama dengan tarif x penumpang (10 baris yang terlihat
+     semuanya pendapatan lebih besar) ---> ditandai di Revenue_Mismatch, nilai tidak diubah
+   Status: Done
+
+14. Planned_Duration_Min di trip vs tabel Routes
+   - Hanya cocok di 1,8% baris, selisih -50 s.d. +49 menit
+   - Korelasi dengan durasi aktual: planned di trip 0,867; planned di Routes -0,015
+   - Durasi rencana di tabel trip dipakai sebagai acuan; perlu konfirmasi mentor
+   Status: Dicatat
+
+15. Profiling tabel master
+   - Stops (35 baris), Vehicles (55), Drivers (75): tidak ada duplikat, kosong, atau
+     penulisan ganda; koordinat Stops wajar
+   - Kapasitas kendaraan tidak berkaitan dengan jenisnya (mis. Bus Besar tersebar di
+     kapasitas 25/35/45/60) ---> dicatat, tidak diubah
+   Status: Done
+
+16. Format tanggal tabel master
+   - Commission_Date (55 baris) dan Hire_Date (75 baris): pola sama dengan Service_Date
+   - Commission_Date: NaT 0, 2018-03-05 s.d. 2024-11-15, 10 baris ambigu (diasumsikan DD/MM)
+   - Hire_Date: NaT 0, 2017-01-02 s.d. 2024-12-27, 5 baris ambigu (diasumsikan DD/MM)
+   Status: Done
+
+17. Cek lintas tabel
+   - Driver_ID, Origin_Stop_ID, Destination_Stop_ID: semua ada di master
+   - Halte asal/tujuan trip 100% sama dengan halte rute di Routes
+   - Penumpang tidak pernah melebihi kapasitas (load factor maks 1,00, rata-rata 0,51)
+   - Fleet_Status (Perawatan) dan Driver_Status (Cuti) tampak sebagai kondisi saat ini,
+     bukan saat trip: 33,9% trip memakai kendaraan Perawatan (armada 36,4%),
+     25,2% trip dipegang sopir Cuti (sopir 25,3%) ---> tidak dipakai sebagai aturan validasi
+   - Pola kode pengganti "999" muncul di RT999, VH999, durasi, dan jumlah penumpang
+   Status: Done (status snapshot perlu konfirmasi mentor)
+
+
+
+===REKONSILIASI BARIS===
+- Baris awal 1400, duplikat penuh dihapus 5, baris bersih 1395, kolom bersih 25
+- Perubahan nilai tercatat di change_log: Service_Date 198, Passenger_Count 17,
+  Route_ID 8, Distance_KM 8, Actual_Duration_Min 7, Vehicle_ID 5 (total 243)
+- Tidak ada baris lain yang dihapus
+
+
+
+===HASIL ANALISIS SEMENTARA===
+- Dasar keterlambatan: 1335 trip, 39,6% terlambat (delay > 5 menit)
+- Dasar durasi: 1342 trip, rata-rata Duration Variance +4,62 menit (merata di semua kelompok)
+- Tidak signifikan: Peak_Period (p 0,584), kelompok jam (p 0,783), Weather (p 0,660),
+  Operator (p 0,121), Route_ID (p 0,133)
+- Koridor: p 0,010 (Timur 46,2%, Barat 41,3%, Utara 36,6%, Selatan 30,0%), petunjuk
+  saja karena Selatan hanya satu rute dan banyak uji dijalankan
+- Dugaan kendaraan belum diuji
+
+
+
+===PERLU KONFIRMASI MENTOR===
+- Format tanggal ambigu (DD/MM atau MM/DD) di Service_Date, Commission_Date, Hire_Date
+- Trip_ID kembar (TR000272, TR000950, TR001018): apakah kunci perlu Trip_ID + Service_Date
+- Pemetaan label 'batal' ke 'cancelled'
+- Definisi Peak_Period (label tidak sesuai jam)
+- Acuan durasi rencana (trip vs Routes) dan ambang Late Trip 5 menit
+- Boleh tidaknya pemulihan nilai dari hitungan (RT999, jarak, penumpang)
+- Fleet_Status dan Driver_Status: kondisi saat ini atau saat trip
