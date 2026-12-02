@@ -2,13 +2,12 @@
 ├── analysis/                                # Workspace pembersihan, analisis, aset & dokumen
 │   ├── Dashboard_Assets/                    # Aset pendukung visualisasi / dashboard (ignored)
 │   ├── Documents/                           # Dokumen pendukung / laporan / BRD
-│   ├── analysis_0f8557_revised_v2.ipynb     # Notebook lama (ignored)
 │   ├── analysis_and_report.ipynb            # Notebook analisis dan penyusunan laporan
-│   ├── analysis.ipynb                       # Notebook eksplorasi & analisis data
 │   ├── metrolink_dashboard.pbix             # File dashboard interaktif MetroLink (PowerBI)
 │   ├── preprocessing.ipynb                  # Notebook ETL, validasi & pembersihan data
 │   ├── tracking_keadaan_data.txt            # Catatan pelacakan kondisi awal data
 │   └── tracking_preprocessing.txt           # Catatan pelacakan log & alur preprocessing
 ├── data_clean/                              # Penyimpanan dataset hasil pembersihan & integrasi
 ├── data_source/                             # Penyimpanan data mentah awal (raw data)
+├── temp/                                    # ignored
 └── folder_description.txt                   # Catatan deskripsi folder proyek
